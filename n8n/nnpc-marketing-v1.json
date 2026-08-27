@@ -1,0 +1,379 @@
+{
+  "name": "NNPC Marketing Agent (plan + draft)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "m-sched",
+      "name": "Weekly Trigger (Mon 09:00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -620,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "m-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://REPLACE-WITH-INDUSTRY-NEWS-FEED.example/rss",
+        "options": {}
+      },
+      "id": "m-rss",
+      "name": "Fetch Industry News",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -380,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collapse feed items into one trend digest for the planner.\n// Replace or add sources: social listening, competitor pages, search trends.\nconst items = $input.all().slice(0, 15);\nconst trends = items.map(i => `- ${i.json.title}`).join('\\n');\nreturn [{ json: { trends: trends || '- (no feed configured yet)' } }];"
+      },
+      "id": "m-collect",
+      "name": "Collect Trends",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Trends this week:\n{{ $json.trends }}",
+        "options": {
+          "systemMessage": "คุณเป็นนักวางแผนคอนเทนต์ของ NNPC\n\nจากเทรนด์ที่ให้มา ให้วางแผนคอนเทนต์ 1 สัปดาห์ (จันทร์-อาทิตย์)\nสัดส่วนคอนเทนต์: ความรู้ 50% / สินค้าและโซลูชัน 40% / สนุกและสร้างการมีส่วนร่วม 10%\n\nตอบเป็น JSON เท่านั้น ห้ามมีข้อความอื่นนอก JSON:\n{\"week_plan\":[{\"day\":\"Mon\",\"topic\":\"...\",\"format\":\"post|infographic|video\",\"objective\":\"...\",\"pillar\":\"knowledge|product|engagement\"}]}\n\nYou plan content for NNPC. From the trends provided, build a Mon-Sun content\ncalendar with a 50% knowledge / 40% product-solutions / 10% engagement mix.\nOutput ONLY the JSON object above — no prose, no markdown fences.\nNever invent NNPC product claims, prices, or customer names."
+        }
+      },
+      "id": "m-planner",
+      "name": "Content Planner",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        80,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the planner's JSON and emit one item per content slot.\nlet raw = $input.first().json.output ?? '';\nraw = raw.replace(/```json|```/g, '').trim();\nlet plan;\ntry { plan = JSON.parse(raw); }\ncatch (e) { return [{ json: { error: 'planner did not return valid JSON', raw } }]; }\nreturn (plan.week_plan ?? []).map(slot => ({ json: slot }));"
+      },
+      "id": "m-parse",
+      "name": "Parse Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Day: {{ $json.day }}\nTopic: {{ $json.topic }}\nFormat: {{ $json.format }}\nObjective: {{ $json.objective }}\nPillar: {{ $json.pillar }}",
+        "options": {
+          "systemMessage": "คุณเป็นคนเขียนคอนเทนต์ของ NNPC\n\nจากหัวข้อที่ได้รับ ให้สร้าง: headline, caption, hashtags, CTA และ visual brief\nห้ามแต่งราคา ตัวเลขผลลัพธ์ ชื่อลูกค้า หรือคำกล่าวอ้างที่ตรวจสอบไม่ได้\nถ้าหัวข้อต้องใช้ข้อมูลที่คุณไม่มี ให้ตอบ NEEDS_HUMAN\n\nWrite the post for the given topic. Produce: headline, caption (under 120 words),\n5-8 hashtags, a call to action, and a visual brief (image/video concept, key\nmessage, style/tone) for the designer.\n\nNever invent prices, performance numbers, customer names, or unverifiable claims.\nIf the topic needs facts you do not have, reply with exactly: NEEDS_HUMAN\nReply in the same language as the topic."
+        }
+      },
+      "id": "m-creator",
+      "name": "Content Creator",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        560,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "model": "scb10x/llama3.1-typhoon2-8b-instruct:latest",
+        "options": {
+          "temperature": 0.6
+        }
+      },
+      "id": "m-llm",
+      "name": "Typhoon2 (server)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        300,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "mc1",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "NEEDS_HUMAN",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "m-if",
+      "name": "Check Needs Human",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "mn1",
+              "name": "status",
+              "value": "needs_human",
+              "type": "string"
+            },
+            {
+              "id": "mn2",
+              "name": "topic",
+              "value": "={{ $('Parse Plan').item.json.topic }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "m-resp-nh",
+      "name": "Respond Needs Human",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1060,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "APPROVER_EMAIL_PLACEHOLDER",
+        "subject": "=[NNPC Marketing] Review draft — {{ $('Parse Plan').item.json.day }}: {{ $('Parse Plan').item.json.topic }}",
+        "message": "=Pillar: {{ $('Parse Plan').item.json.pillar }} | Format: {{ $('Parse Plan').item.json.format }}\n\n--- Draft ---\n\n{{ $('Content Creator').item.json.output }}\n\nApprove to queue for scheduling. Reject to discard. Edit in n8n before approving if needed.",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {}
+      },
+      "id": "m-review",
+      "name": "Human Review (Marketing)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1040,
+        360
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ma1",
+              "name": "status",
+              "value": "approved_for_schedule",
+              "type": "string"
+            },
+            {
+              "id": "ma2",
+              "name": "day",
+              "value": "={{ $('Parse Plan').item.json.day }}",
+              "type": "string"
+            },
+            {
+              "id": "ma3",
+              "name": "content",
+              "value": "={{ $('Content Creator').item.json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "m-resp-ok",
+      "name": "Respond Approved",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Weekly Trigger (Mon 09:00)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Industry News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Industry News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Industry News": {
+      "main": [
+        [
+          {
+            "node": "Collect Trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Trends": {
+      "main": [
+        [
+          {
+            "node": "Content Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Content Planner": {
+      "main": [
+        [
+          {
+            "node": "Parse Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Plan": {
+      "main": [
+        [
+          {
+            "node": "Content Creator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Content Creator": {
+      "main": [
+        [
+          {
+            "node": "Check Needs Human",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Needs Human": {
+      "main": [
+        [
+          {
+            "node": "Respond Needs Human",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Human Review (Marketing)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human Review (Marketing)": {
+      "main": [
+        [
+          {
+            "node": "Respond Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typhoon2 (server)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Content Planner",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Content Creator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

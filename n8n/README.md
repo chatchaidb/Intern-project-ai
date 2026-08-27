@@ -91,3 +91,27 @@ node n8n/tests/test_finance_guards.js
 Reads the JS straight out of `finance_agent.json`, so it tests what actually
 ships. No model or n8n instance needed. Re-run after editing and re-exporting
 the workflow.
+
+## Agent scaffolds (not yet tested)
+
+Two further workflows scaffold the remaining MVP agents
+(finance is covered by `finance_agent.json` above). They follow the CS
+workflow's shape — trigger → normalize → AI agent → escalation check → human
+gate — and reuse the same models (`scb10x/llama3.1-typhoon2-8b-instruct:latest`,
+`qwen3-embedding:latest`). **None has been run against a live model.**
+
+- **`nnpc-sales-v1.json`** — outreach / follow-up / pre-meeting brief drafts.
+  Writes a Gmail **draft** rather than sending: the salesperson edits and sends.
+  Style examples belong in the system prompt (`[EXAMPLE_N_PLACEHOLDER]`), not in
+  Qdrant — Sales imitates a person's voice, it does not retrieve facts.
+- **`nnpc-sales-v2.json`** — supersedes v1 per the "Sales AI Agent — MVP" Notion
+  spec: a discovery & qualification assistant for the sales team (Path A/B
+  classification, solution matching, POC assessment, opportunity summary,
+  conversation memory). v1 kept for comparison.
+- **`nnpc-marketing-v1.json`** — weekly schedule trigger → RSS trends → content
+  planner (50% knowledge / 40% product / 10% engagement) → per-post creator with
+  a visual brief → human review. Replace the placeholder feed URL before use.
+
+Escalation checks match the literal keyword **plus** likely paraphrases, because
+Typhoon-8B rewords refusals (see `docs/HANDOFF.md`). Gmail and Postgres nodes
+ship `disabled: true`, as in the CS workflow.
