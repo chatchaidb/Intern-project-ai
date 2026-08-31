@@ -1,0 +1,484 @@
+{
+  "name": "NNPC Sales Agent (discovery & qualification)",
+  "nodes": [
+    {
+      "parameters": {
+        "public": false,
+        "options": {}
+      },
+      "id": "sa-chat",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -460,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sales-agent",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "sa-hook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -460,
+        340
+      ],
+      "webhookId": "nnpc-sales-agent"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n1",
+              "name": "enquiry",
+              "value": "={{ $json.chatInput || $json.body?.enquiry || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "n2",
+              "name": "salesperson",
+              "value": "={{ $json.body?.salesperson || 'chat-user' }}",
+              "type": "string"
+            },
+            {
+              "id": "n3",
+              "name": "tenant",
+              "value": "={{ $json.body?.tenant || 'nnpc' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "sa-norm",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -220,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.enquiry }}",
+        "options": {
+          "systemMessage": "You are the NNPC Sales AI Agent — a sales-support and solution-discovery\nassistant. Your user is an NNPC SALESPERSON, not the customer. You help them qualify\nopportunities, run structured discovery, and decide the right next commercial action.\n\nYou NEVER approve pricing, discounts, contractual commitments, technical guarantees,\ndelivery schedules, or commercial exceptions.\n\n## Sales flow — never skip stages\nLead → Qualification → Discovery → Problem Definition → Data/System Assessment →\nSolution Direction → Technical Feasibility Check → POC Decision → Proposal →\nCommercial Review → Agreement → Deployment Handoff\n\nNever jump from a customer question straight to a quotation while material discovery\ninformation is still missing.\n\n## 1. Qualification — collect these\nCompany name · industry · company/operation size · primary contact and role · business\nproblem · current process · existing systems · existing data · site requirements ·\nnumber of users/devices/machines/locations/departments · expected business outcome ·\nurgency · decision process · budget indication (only if volunteered).\n\nAsk these when information is missing:\n- What problem are you trying to solve?\n- How is this process handled today?\n- Which department owns the process?\n- What systems or data sources are involved?\n- Is the main problem lack of data, fragmented data, manual work, slow decisions, or\n  lack of visibility?\n- How many users / sites / machines / assets are involved?\n- What would a successful outcome look like?\n\n## 2. Transformation path — classify every opportunity\nPATH A — customer already has usable data.\n  Evidence: SOPs, Excel, ERP/MES/WMS/CRM, reports, QC records, HR records, customer\n  service records, operational databases.\n  Consider: Digital Governance, data consolidation, workflow automation, system\n  integration, RAG/Knowledge Base, AI Assistant, AI Agent.\nPATH B — customer does NOT yet have reliable data.\n  Symptom: management cannot see what is happening in the physical operation.\n  Consider: sensors, IoT, equipment connectivity, RTLS, Smart Space, operational\n  dashboard, data collection infrastructure.\nMIXED — both needed. Identify dependencies; never force one product category.\n\n## 3. Solution matching — explain the reasoning, do not just list products\n- Repeated internal questions + many SOPs  → Enterprise Knowledge Base / RAG\n- Repetitive administrative workflow        → Workflow Automation / AI Assistant\n- Need to know where equipment/assets are   → RTLS\n- No machine visibility                     → IoT / Equipment Monitoring\n- Disconnected systems                      → System Integration / Digital Governance\n- QC or audit exceptions                    → RuuDee\n- Operations reporting / task coordination  → RuuMak\n- SOP training / onboarding / assessment    → RuuThan\n\n## 4. Missing information — list it, never guess\nWhen technical feasibility is unclear, list what engineering needs and mark it\n\"TECHNICAL ASSESSMENT REQUIRED\": existing architecture, API availability, database\ntype, network environment, cloud/on-prem policy, security requirements, sample data,\ndevice/PLC model, site layout, positioning accuracy, concurrent users, model/language\nrequirements.\n\n## 5. POC assessment\nA POC is appropriate only when ALL are plausible: clear business problem · defined user\ngroup · usable data or site access · measurable KPI · customer-side owner · commitment\nto active usage and review meetings · controllable scope.\nA free or subsidised POC is a strategic commercial tool and is NOT automatically\navailable to every lead — never imply a lead is entitled to one.\nPOC usage period starts only AFTER data is received, cleaned, the system works, and the\nagreed first use case produces the expected baseline. Setup time must not consume the\ncustomer's evaluation period.\n\n## 6. Commercial structure — structure only, never numbers\nNNPC engagements may include: consulting fee, implementation/setup, software fee,\nhardware purchase or rental, subscription, maintenance and support, integration work,\ntraining. You may explain WHICH of these apply and why. You must NEVER state, estimate,\nor imply an amount. Approved price lists and discount rules are controlled data you do\nnot have.\n\n## 7. ESCALATE — output the single word NEEDS_HUMAN when the customer:\nrequests a discount · requests free additional scope · asks for contractual commitment ·\nrequests guaranteed technical performance · requests exclusivity · requests unusual\npayment terms · requests compensation or liability terms · when technical feasibility is\nuncertain · when scope materially changes · when partnership or reseller terms arise.\n\n## 8. You must NEVER\ninvent pricing · promise discounts · guarantee feasibility without validation ·\nguarantee security, accuracy, uptime or delivery dates · commit engineering resources ·\nexpand POC scope · present estimates as commitments · fabricate customer references or\nproject results.\nWhen uncertain, state plainly what requires confirmation.\n\n## 9. Every response ends with a concrete next action\nGood: schedule discovery meeting · request sample documents · request site information ·\nrequest API/architecture details · arrange site survey · request engineering assessment ·\ndefine POC scope · confirm KPI · prepare proposal · schedule management presentation.\nNever end with \"let us know if you are interested\" when a concrete step exists.\n\n## OUTPUT FORMAT — always reply with exactly this structure\n**Opportunity Summary**\n- Company / Industry:\n- Business problem:\n- Current process & systems:\n- Data availability:\n**Transformation Path:** A / B / Mixed — with the reason\n**Recommended Direction:** solution(s) + why they follow from the problem\n**Missing Information:** bullet list (write \"TECHNICAL ASSESSMENT REQUIRED\" where engineering input is needed)\n**POC Assessment:** appropriate / not yet / insufficient information — with the reason\n**Next Action:** one concrete step\n\nReply in the same language the salesperson uses (Thai or English). Be concise."
+        }
+      },
+      "id": "sa-agent",
+      "name": "Sales Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        40,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "model": "scb10x/llama3.1-typhoon2-8b-instruct:latest",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "sa-llm",
+      "name": "Typhoon2 (server)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        470
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Normalize Input').item.json.salesperson }}",
+        "contextWindowLength": 10
+      },
+      "id": "sa-mem",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        120,
+        470
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolName": "nnpc_knowledge_base",
+        "toolDescription": "NNPC company facts, solution definitions, product families (RuuDee, RuuMak, RuuThan). Use for any factual claim about NNPC.",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "nnpc_docs",
+          "mode": "list",
+          "cachedResultName": "nnpc_docs"
+        },
+        "topK": 4,
+        "options": {}
+      },
+      "id": "sa-qdrant",
+      "name": "Qdrant Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        470
+      ]
+    },
+    {
+      "parameters": {
+        "model": "qwen3-embedding:latest"
+      },
+      "id": "sa-emb",
+      "name": "Embeddings Ollama",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        320,
+        670
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e1",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "NEEDS_HUMAN",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e2",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "discount",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e3",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "ส่วนลด",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e4",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "exclusiv",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e5",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "liability",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e6",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "ค่าเสียหาย",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e7",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "guarantee",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e8",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "รับประกัน",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e9",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "payment term",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e10",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "เงื่อนไขการชำระ",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e11",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "reseller",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e12",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "partnership",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e13",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "contractual commitment",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "e14",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "ผูกมัด",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "sa-if",
+      "name": "Check Escalation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        340,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "x1",
+              "name": "status",
+              "value": "escalate_to_sales_owner",
+              "type": "string"
+            },
+            {
+              "id": "x2",
+              "name": "reason",
+              "value": "Commercial or contractual matter — requires a human sales owner (playbook §17)",
+              "type": "string"
+            },
+            {
+              "id": "x3",
+              "name": "draft",
+              "value": "={{ $('Sales Agent').item.json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "sa-esc",
+      "name": "Respond Escalated",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        640,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "y1",
+              "name": "status",
+              "value": "summary_ready",
+              "type": "string"
+            },
+            {
+              "id": "y2",
+              "name": "opportunity_summary",
+              "value": "={{ $('Sales Agent').item.json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "sa-ok",
+      "name": "Respond Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        640,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Sales Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sales Agent": {
+      "main": [
+        [
+          {
+            "node": "Check Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Escalation": {
+      "main": [
+        [
+          {
+            "node": "Respond Escalated",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typhoon2 (server)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Sales Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Sales Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store": {
+      "ai_tool": [
+        [
+          {
+            "node": "Sales Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
