@@ -57,3 +57,37 @@ below — Postgres and Gmail.
 marked `status: approved` without any human seeing them.** Enable the Gmail node
 and set a real approver address before this touches a customer. The approver
 address is a placeholder in the export — replace it locally, never commit one.
+
+## Finance workflow
+
+- **`finance_agent.json`** — "NNPC Finance Agent (draft-only, never pays)".
+  Webhook `finance-task` (or manual trigger) → normalize → **`Guard Input`**
+  → per-task agent (Typhoon2) → per-task exit.
+
+  Two tasks are live: `classify` (returns structured JSON, no email) and
+  `ar_reminder` (creates a Gmail **draft** for a human to send). `digest` and
+  `checklist` are deferred — they escalate as "unsupported task" rather than
+  failing silently.
+
+  The escalation decisions live in **code, not in the prompt**: `Guard Input`
+  checks required fields and payment intent *before* the model is called, and
+  `Validate Classify JSON` structurally parses the classifier's answer
+  afterwards. Only a narrow output check remains on the reminder path (the
+  model claiming money already moved). This is deliberate — see CLAUDE.md §5
+  and the paraphrase bug in `nnpc-cs-v5.json`, where scanning model prose for
+  keywords let unreviewed answers through.
+
+  The workflow's safety guarantee is **capability restriction, not prompting**:
+  no payment-, transfer-, or send-capable node is attached, so even a fully
+  jailbroken model can only produce text. Keep it that way — only ever attach
+  draft-creating integrations.
+
+### Testing the finance guards
+
+```bash
+node n8n/tests/test_finance_guards.js
+```
+
+Reads the JS straight out of `finance_agent.json`, so it tests what actually
+ships. No model or n8n instance needed. Re-run after editing and re-exporting
+the workflow.

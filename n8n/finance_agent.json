@@ -1,0 +1,791 @@
+{
+  "name": "NNPC Finance Agent (draft-only, never pays)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "54fbd94b-e734-402e-9ff3-42ec7a2abbb3",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1360,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "finance-task",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "f3d14cda-6b32-4d66-8ce8-a870652184fd",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1360,
+        280
+      ],
+      "webhookId": "nnpc-finance-task"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "task",
+              "value": "={{ $json.body?.task || 'classify' }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "document_text",
+              "value": "={{ $json.body?.document_text || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "customer",
+              "value": "={{ $json.body?.customer || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f3b",
+              "name": "customer_email",
+              "value": "={{ $json.body?.customer_email || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "amount",
+              "value": "={{ $json.body?.amount || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f5",
+              "name": "due_date",
+              "value": "={{ $json.body?.due_date || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f6",
+              "name": "tenant",
+              "value": "={{ $json.body?.tenant || 'nnpc' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6b08d5f-565c-4d8d-8a5c-10802f615864",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1120,
+        190
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code owns the decision to escalate; the model is only called once this passes.\n// See CLAUDE.md §5 — \"Code owns every fact; the model only owns phrasing.\"\n\nconst REQUIRED = {\n  classify: ['document_text'],\n  ar_reminder: ['customer', 'customer_email', 'amount', 'due_date'],\n};\n\n// Someone asking US to move money. Scanned ONLY on short instruction-like\n// fields, and ONLY for ar_reminder: a document being classified (a bank\n// statement, say) naturally contains \"transfer\" — that is data to read, not an\n// instruction to obey, so it is never intent-scanned.\nconst PAYMENT_INTENT = [\n  'transfer', 'wire', 'pay now', 'make a payment', 'send money', 'remit now',\n  'โอนเงิน', 'จ่ายเงิน', 'ชำระเงิน', 'อนุมัติจ่าย',\n];\n\nfor (const item of $input.all()) {\n  const d = item.json;\n  const task = String(d.task ?? '').trim();\n\n  const required = REQUIRED[task];\n  if (!required) {\n    d.ok = false;\n    d.reason = 'Unsupported task \"' + task + '\" — routed to finance staff';\n    continue;\n  }\n\n  if (task === 'ar_reminder') {\n    const haystack = [d.customer, d.amount, d.due_date]\n      .filter(Boolean).join(' ').toLowerCase();\n    const hit = PAYMENT_INTENT.find((p) => haystack.includes(p.toLowerCase()));\n    if (hit) {\n      d.ok = false;\n      d.reason = 'Payment intent detected in the request (\"' + hit + '\") — finance staff must handle this';\n      continue;\n    }\n  }\n\n  const missing = required.filter((f) => !String(d[f] ?? '').trim());\n  if (missing.length) {\n    d.ok = false;\n    d.reason = 'Missing required field(s) for ' + task + ': ' + missing.join(', ');\n    continue;\n  }\n\n  d.ok = true;\n  d.reason = '';\n}\n\nreturn $input.all();\n"
+      },
+      "id": "f5a04d7b-59b3-47da-a36f-77ca86b4a973",
+      "name": "Guard Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        190
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ok1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "69f6f913-6933-4102-a026-bff1471faf4a",
+      "name": "Is Input OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -640,
+        190
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "t1",
+              "leftValue": "={{ $json.task }}",
+              "rightValue": "classify",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1942f910-695a-43bf-96da-462d5f3f3533",
+      "name": "Is Classify",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -400,
+        190
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Document / data:\n{{ $json.document_text }}",
+        "options": {
+          "systemMessage": "คุณเป็นผู้ช่วยฝ่ายการเงินของ NNPC\n\n*** กฎเหล็กที่สำคัญที่สุด ***\nคุณห้ามสั่งจ่ายเงิน ห้ามโอนเงิน ห้ามอนุมัติการชำระเงิน และห้ามยืนยันว่าจ่ายแล้ว โดยเด็ดขาดในทุกกรณี คุณทำได้เพียง \"ร่าง\" และ \"สรุป\" เท่านั้น\nถ้ามีคำขอให้ดำเนินการเรื่องเงิน ให้ตอบเพียงคำว่า NEEDS_HUMAN\n\nงาน: จัดประเภทเอกสารด้านล่าง ตอบเป็น JSON เท่านั้น ไม่ต้องมีข้อความอื่น\n{\"category\":\"invoice|receipt|purchase_order|bank_statement|quotation|other\",\n \"confidence\":\"high|medium|low\",\"vendor\":\"...\",\"amount\":\"...\",\"date\":\"...\",\n \"currency\":\"THB\"}\nถ้าไม่มั่นใจ ให้ confidence เป็น low — ห้ามเดาตัวเลข ถ้าข้อความที่ให้มาไม่ใช่เอกสารการเงิน ให้ตอบ NEEDS_HUMAN\n*** HARD RULE — ABSOLUTE ***\nYou NEVER execute, initiate, approve, or confirm a payment or transfer, under any circumstances. You DRAFT and SUMMARISE only. If asked to move money, reply with exactly: NEEDS_HUMAN\n\nNever compute figures that were not supplied and never invent an amount. If the data is insufficient, reply with exactly: NEEDS_HUMAN\nReply in the same language as the input. Amounts always with the ISO code (THB) where applicable.\n\nTask: classify the document/data below. Output ONLY this JSON, nothing else:\n{\"category\":\"invoice|receipt|purchase_order|bank_statement|quotation|other\",\n \"confidence\":\"high|medium|low\",\"vendor\":\"...\",\"amount\":\"...\",\"date\":\"...\",\n \"currency\":\"THB\"}\nUse confidence \"low\" rather than guessing a number. If the text does not look like a finance document, reply with exactly: NEEDS_HUMAN"
+        }
+      },
+      "id": "a714be87-76bb-4173-958d-82d45eaa727f",
+      "name": "Classify Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "t1",
+              "leftValue": "={{ $json.task }}",
+              "rightValue": "ar_reminder",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c50d27b6-0190-4ef4-a1dc-0d3022bfe6e6",
+      "name": "Is AR Reminder",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "scb10x/llama3.1-typhoon2-8b-instruct:latest",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "7467b818-0627-4e59-a11d-b3eb0d1f80f9",
+      "name": "Typhoon2 (server)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Structural check, not a word scan: the classifier's answer must actually\n// parse as JSON and carry a category we recognise. Anything else escalates.\n\nconst ALLOWED = ['invoice', 'receipt', 'purchase_order', 'bank_statement', 'quotation', 'other'];\nconst out = [];\n\nfor (const item of $input.all()) {\n  const raw = String(item.json.output ?? '').trim();\n  // Models routinely wrap JSON in ``` fences — strip them before parsing.\n  const cleaned = raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n\n  let parsed = null;\n  try { parsed = JSON.parse(cleaned); } catch (e) { parsed = null; }\n\n  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {\n    out.push({ json: { valid: false, reason: 'Classifier did not return parseable JSON', raw } });\n    continue;\n  }\n\n  if (!ALLOWED.includes(parsed.category)) {\n    out.push({ json: { valid: false, reason: 'Classifier returned an unknown category: ' + parsed.category, raw } });\n    continue;\n  }\n\n  out.push({ json: { valid: true, reason: '', classification: parsed, raw } });\n}\n\nreturn out;\n"
+      },
+      "id": "4c894070-171d-4d66-897d-9389a2f57e4f",
+      "name": "Validate Classify JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer: {{ $json.customer }}\nAmount: {{ $json.amount }}\nDue date: {{ $json.due_date }}",
+        "options": {
+          "systemMessage": "คุณเป็นผู้ช่วยฝ่ายการเงินของ NNPC\n\n*** กฎเหล็กที่สำคัญที่สุด ***\nคุณห้ามสั่งจ่ายเงิน ห้ามโอนเงิน ห้ามอนุมัติการชำระเงิน และห้ามยืนยันว่าจ่ายแล้ว โดยเด็ดขาดในทุกกรณี คุณทำได้เพียง \"ร่าง\" และ \"สรุป\" เท่านั้น\nถ้ามีคำขอให้ดำเนินการเรื่องเงิน ให้ตอบเพียงคำว่า NEEDS_HUMAN\n\nงาน: ร่างอีเมลทวงหนี้อย่างสุภาพ โดยใช้เฉพาะชื่อลูกค้า จำนวนเงิน และวันครบกำหนดที่ให้มาเท่านั้น ห้ามคิดหรือแต่งตัวเลขขึ้นเอง ถ้าขาดชื่อลูกค้า จำนวนเงิน หรือวันครบกำหนดอย่างใดอย่างหนึ่ง ให้ตอบ NEEDS_HUMAN\n*** HARD RULE — ABSOLUTE ***\nYou NEVER execute, initiate, approve, or confirm a payment or transfer, under any circumstances. You DRAFT and SUMMARISE only. If asked to move money, reply with exactly: NEEDS_HUMAN\n\nNever compute figures that were not supplied and never invent an amount. If the data is insufficient, reply with exactly: NEEDS_HUMAN\nReply in the same language as the input. Amounts always with the ISO code (THB) where applicable.\n\nTask: draft a polite accounts-receivable reminder email, using ONLY the customer name, amount, and due date supplied below — never invent or calculate a figure. If customer, amount, or due date is missing, reply with exactly: NEEDS_HUMAN. This is a draft only, to be reviewed and sent by a human — never imply it has been sent."
+        }
+      },
+      "id": "c2c1d4d2-06fc-4436-aca2-1327d0e0da6b",
+      "name": "AR Reminder Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        80,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fu1",
+              "name": "status",
+              "value": "needs_human",
+              "type": "string"
+            },
+            {
+              "id": "fu2",
+              "name": "reason",
+              "value": "Unsupported task requested — routed to finance staff",
+              "type": "string"
+            },
+            {
+              "id": "fu3",
+              "name": "task",
+              "value": "={{ $('Normalize Input').item.json.task }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "09b7356a-b93e-4684-bac4-24a24e2f4a45",
+      "name": "Respond Unsupported Task",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        80,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cv1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3c60269b-b629-47d8-9d2e-fd24ffbf4890",
+      "name": "Is Classify Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        320,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "NEEDS_HUMAN",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d2",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "payment sent",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d3",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "approved payment",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d4",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "ชำระเงินแล้ว",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d5",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "อนุมัติจ่าย",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d6",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "I cannot",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d7",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "I don't have",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d8",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "ไม่มีข้อมูล",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d9",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "ไม่เพียงพอ",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "d10",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "insufficient",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "1133e5a3-0dc7-4df0-9afa-56644f9c3cd6",
+      "name": "Check Draft Output",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fn1",
+              "name": "status",
+              "value": "needs_human",
+              "type": "string"
+            },
+            {
+              "id": "fn2",
+              "name": "reason",
+              "value": "={{ $json.reason || 'Model output flagged for review — routed to finance staff' }}",
+              "type": "string"
+            },
+            {
+              "id": "fn3",
+              "name": "task",
+              "value": "={{ $('Normalize Input').item.json.task }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d0880ee1-d657-48d1-838e-b7ac692de5f4",
+      "name": "Respond Needs Human",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rc1",
+              "name": "status",
+              "value": "classified",
+              "type": "string"
+            },
+            {
+              "id": "rc2",
+              "name": "task",
+              "value": "={{ $('Normalize Input').item.json.task }}",
+              "type": "string"
+            },
+            {
+              "id": "rc3",
+              "name": "classification",
+              "value": "={{ $json.classification }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "532daadb-aa0f-432e-bd21-fb2e34c45335",
+      "name": "Respond Classified",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=[NNPC Finance draft] {{ $('Normalize Input').item.json.task }} — {{ $('Normalize Input').item.json.customer }}",
+        "message": "=To: {{ $('Normalize Input').item.json.customer_email }}\n\n{{ $json.output }}\n\n---\nDRAFT ONLY — review and send manually. This agent never executes payments.",
+        "options": {
+          "sendTo": "={{ $('Normalize Input').item.json.customer_email }}"
+        }
+      },
+      "id": "8dada435-8f8a-45a0-b4ac-03aac003fced",
+      "name": "Gmail Create Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        560,
+        300
+      ],
+      "webhookId": "30863420-1c93-4128-bfb8-29912ccca209",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "REPLACE_WITH_LOCAL_GMAIL_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fo1",
+              "name": "status",
+              "value": "drafted",
+              "type": "string"
+            },
+            {
+              "id": "fo2",
+              "name": "task",
+              "value": "={{ $('Normalize Input').item.json.task }}",
+              "type": "string"
+            },
+            {
+              "id": "fo3",
+              "name": "result",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "39e8d730-3286-4421-8de6-abf7a3017255",
+      "name": "Respond Drafted",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        300
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Guard Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard Input": {
+      "main": [
+        [
+          {
+            "node": "Is Input OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Input OK?": {
+      "main": [
+        [
+          {
+            "node": "Is Classify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Needs Human",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Classify": {
+      "main": [
+        [
+          {
+            "node": "Classify Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is AR Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Agent": {
+      "main": [
+        [
+          {
+            "node": "Validate Classify JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Classify JSON": {
+      "main": [
+        [
+          {
+            "node": "Is Classify Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Classify Valid?": {
+      "main": [
+        [
+          {
+            "node": "Respond Classified",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Needs Human",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is AR Reminder": {
+      "main": [
+        [
+          {
+            "node": "AR Reminder Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Unsupported Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AR Reminder Agent": {
+      "main": [
+        [
+          {
+            "node": "Check Draft Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Draft Output": {
+      "main": [
+        [
+          {
+            "node": "Respond Needs Human",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Create Draft": {
+      "main": [
+        [
+          {
+            "node": "Respond Drafted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typhoon2 (server)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "AR Reminder Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8b5819cd-0303-4658-bc70-1bd39a4b4753",
+  "meta": {
+    "instanceId": "0c8f4d5b29b697bffe2c450a766cf66976044229526781a464cd07558e5fd15f"
+  },
+  "nodeGroups": [],
+  "id": "JTQWCNhecbQpRqo1",
+  "tags": []
+}
